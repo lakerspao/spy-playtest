@@ -3,6 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="screen-orientation" content="landscape">
+<meta name="x5-orientation" content="landscape">
 <title>全临渊都以为我叛国了</title>
 <link rel="icon" href="data:,">
 <style>
@@ -15724,7 +15726,12 @@ function fitStage() {
     stage.style.top = oy + 'px';
     stage.style.transform = `scale(${s})`;
   }
-  const isPortrait = vh > vw;
+  /* 横竖判定多信号：微信 X5/WKWebView 旋转时 innerWidth/innerHeight 经常是旧值或不交换，
+     window.orientation 在这些内核里反而可靠，优先用它；尺寸只作兜底。 */
+  let isPortrait;
+  if (typeof window.orientation === 'number') isPortrait = (window.orientation === 0 || window.orientation === 180);
+  else if (window.matchMedia) isPortrait = window.matchMedia('(orientation: portrait)').matches;
+  else isPortrait = vh > vw;
   presentState.orientationPaused = isPortrait;
   vnEngine.setFreezeReason('orientation', isPortrait);
   prologueEngine.syncFreeze();
@@ -15737,7 +15744,9 @@ function fitStage() {
   }
 }
 window.addEventListener('resize', fitStage);
-window.addEventListener('orientationchange', () => setTimeout(fitStage, 60));
+window.addEventListener('orientationchange', () => { setTimeout(fitStage, 60); setTimeout(fitStage, 250); setTimeout(fitStage, 500); });
+/* 遮罩可点击重检：判定信号在微信里偶发全灭时，玩家点一下按最新信号重判，不做永久越过 */
+if ($('rotatePrompt')) $('rotatePrompt').addEventListener('click', () => setTimeout(fitStage, 30));
 
 /* ---------- 初始化：读 prefs + 读 SaveV2 → 评估并消费 §2.8 启动矩阵（段 3 冷开场接线） ---------- */
 function init() {
