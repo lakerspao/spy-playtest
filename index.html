@@ -1019,6 +1019,22 @@ button:disabled{cursor:default}
   background:rgba(24,18,14,.84);border:1px solid rgba(251,243,228,.35);
   color:#FFF4E0;font-size:24px;font-weight:700;letter-spacing:2px;text-align:center;
 }
+#rotatePrompt .rot-box{
+  position:relative;z-index:2;display:flex;flex-direction:column;align-items:center;gap:20px;
+}
+#rotatePrompt .rot-btn{
+  padding:18px 34px;border-radius:999px;border:1px solid rgba(251,243,228,.5);
+  background:#8A5A2B;color:#FFF4E0;font-size:22px;font-weight:700;letter-spacing:1px;cursor:pointer;
+}
+#rotatePrompt .rot-sub{color:rgba(255,244,224,.75);font-size:16px;letter-spacing:1px}
+#landBar{
+  position:fixed;right:10px;bottom:10px;z-index:9998;display:none;gap:8px;
+}
+#landBar.show{display:flex}
+#landBar button{
+  padding:10px 16px;border-radius:999px;border:1px solid rgba(251,243,228,.4);
+  background:rgba(24,18,14,.78);color:#FFF4E0;font-size:15px;cursor:pointer;
+}
 
 /* ---------- 段 3：冷开场 A+C（手势门 F-23 / P0-1..P0-8 逐镜 / P0-7 留言条 / C-1 渔网首教 / C-2 碎片冒头） ---------- */
 @keyframes breatheOutline{
@@ -2195,7 +2211,15 @@ button:disabled{cursor:default}
 <!-- §1.1 竖握提示层（不许白屏：SC-01 晨图 cover 居中铺底 + 一行字） -->
 <div id="rotatePrompt" aria-live="polite">
   <img id="rotatePromptBg" alt="" src="">
-  <div class="rot-msg">请横握设备以获得完整横版体验</div>
+  <div class="rot-box">
+    <div class="rot-msg">请横握设备以获得完整横版体验</div>
+    <button id="btnForceLand" class="rot-btn" type="button">横不过来？点这里强制横屏</button>
+    <div class="rot-sub">点后把手机横过来即可游玩</div>
+  </div>
+</div>
+<div id="landBar">
+  <button id="btnFlipLand" type="button">画面颠倒？翻转</button>
+  <button id="btnExitLand" type="button">退出横屏</button>
 </div>
 <script>
 'use strict';
@@ -15715,6 +15739,8 @@ document.addEventListener('visibilitychange', () => {
 window.addEventListener('pagehide', () => { flushReadLogIfDirty(); });
 
 /* ---------- 横版 1920×1080 等比缩放 + 黑边居中 + 竖握旋转遮罩暂停（SPEC-09 §1.1） ---------- */
+/* 手动强制横屏：0=关，±90=虚拟横屏方向。信号全灭（旋转锁定/壳浏览器不转视口且方向角不动）时的玩家自救通道 */
+let forceVirtual = 0;
 function fitStage() {
   const vw = window.innerWidth, vh = window.innerHeight;
   const stage = $('stage');
@@ -15726,15 +15752,17 @@ function fitStage() {
   if (wo === 90 || wo === -90) mode = (vw >= vh) ? 'normal' : 'virtual';
   else if (wo === 0 || wo === 180) mode = 'portrait';
   else mode = (vh > vw) ? 'portrait' : 'normal';
+  let vang = wo;
+  if (mode === 'portrait' && forceVirtual) { mode = 'virtual'; vang = forceVirtual; }
   if (stage) {
     if (mode === 'virtual') {
       const s = Math.min(vh / STAGE_W, vw / STAGE_H);
       let tx, ty;
-      if (wo === 90) { tx = (vw + STAGE_H * s) / 2; ty = (vh - STAGE_W * s) / 2; }
+      if (vang === 90) { tx = (vw + STAGE_H * s) / 2; ty = (vh - STAGE_W * s) / 2; }
       else { tx = (vw - STAGE_H * s) / 2; ty = (vh + STAGE_W * s) / 2; }
       stage.style.left = '0px';
       stage.style.top = '0px';
-      stage.style.transform = `translate(${tx}px, ${ty}px) rotate(${wo}deg) scale(${s})`;
+      stage.style.transform = `translate(${tx}px, ${ty}px) rotate(${vang}deg) scale(${s})`;
     } else {
       const s = Math.min(vw / STAGE_W, vh / STAGE_H);
       stage.style.left = Math.floor((vw - STAGE_W * s) / 2) + 'px';
@@ -15753,11 +15781,30 @@ function fitStage() {
     if (bg && !bg.getAttribute('src')) bg.src = SCENE_REGISTRY['SC-01'].src;
     rot.classList.toggle('show', isPortrait);
   }
+  const landBar = $('landBar');
+  if (landBar) landBar.classList.toggle('show', mode === 'virtual' && !!forceVirtual);
 }
 window.addEventListener('resize', fitStage);
 window.addEventListener('orientationchange', () => { setTimeout(fitStage, 60); setTimeout(fitStage, 250); setTimeout(fitStage, 500); });
 /* 遮罩可点击重检：判定信号在微信里偶发全灭时，玩家点一下按最新信号重判，不做永久越过 */
 if ($('rotatePrompt')) $('rotatePrompt').addEventListener('click', () => setTimeout(fitStage, 30));
+/* 强制横屏按钮：先试标准通道（全屏+方向锁定，安卓 Chrome 支持），同时立刻启用虚拟横屏兜底；
+   若锁定成功视口真转横，fitStage 会自动回到 normal 模式，虚拟旋转不生效 */
+if ($('btnForceLand')) $('btnForceLand').addEventListener('click', async (e) => {
+  e.stopPropagation();
+  forceVirtual = -90;
+  try {
+    if (document.documentElement.requestFullscreen) await document.documentElement.requestFullscreen();
+    if (screen.orientation && screen.orientation.lock) await screen.orientation.lock('landscape');
+  } catch (_) { /* 锁定不可用就走虚拟横屏 */ }
+  fitStage();
+});
+if ($('btnFlipLand')) $('btnFlipLand').addEventListener('click', () => { forceVirtual = -forceVirtual; fitStage(); });
+if ($('btnExitLand')) $('btnExitLand').addEventListener('click', () => {
+  forceVirtual = 0;
+  if (document.fullscreenElement && document.exitFullscreen) document.exitFullscreen().catch(() => {});
+  fitStage();
+});
 
 /* ---------- 初始化：读 prefs + 读 SaveV2 → 评估并消费 §2.8 启动矩阵（段 3 冷开场接线） ---------- */
 function init() {
