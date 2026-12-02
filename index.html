@@ -15717,21 +15717,32 @@ window.addEventListener('pagehide', () => { flushReadLogIfDirty(); });
 /* ---------- 横版 1920×1080 等比缩放 + 黑边居中 + 竖握旋转遮罩暂停（SPEC-09 §1.1） ---------- */
 function fitStage() {
   const vw = window.innerWidth, vh = window.innerHeight;
-  const s = Math.min(vw / STAGE_W, vh / STAGE_H);
-  const ox = Math.floor((vw - STAGE_W * s) / 2);
-  const oy = Math.floor((vh - STAGE_H * s) / 2);
   const stage = $('stage');
-  if (stage) {
-    stage.style.left = ox + 'px';
-    stage.style.top = oy + 'px';
-    stage.style.transform = `scale(${s})`;
-  }
   /* 横竖判定多信号：微信 X5/WKWebView 旋转时 innerWidth/innerHeight 经常是旧值或不交换，
-     window.orientation 在这些内核里反而可靠，优先用它；尺寸只作兜底。 */
-  let isPortrait;
-  if (typeof window.orientation === 'number') isPortrait = (window.orientation === 0 || window.orientation === 180);
-  else if (window.matchMedia) isPortrait = window.matchMedia('(orientation: portrait)').matches;
-  else isPortrait = vh > vw;
+     window.orientation 在这些内核里反而可靠，优先用它；尺寸只作兜底。
+     微信安卓的 webview 经常根本不转视口（物理横握、视口仍竖）——这种情形页面自己转 90°（虚拟横屏）。 */
+  const wo = (typeof window.orientation === 'number') ? window.orientation : null;
+  let mode;
+  if (wo === 90 || wo === -90) mode = (vw >= vh) ? 'normal' : 'virtual';
+  else if (wo === 0 || wo === 180) mode = 'portrait';
+  else mode = (vh > vw) ? 'portrait' : 'normal';
+  if (stage) {
+    if (mode === 'virtual') {
+      const s = Math.min(vh / STAGE_W, vw / STAGE_H);
+      let tx, ty;
+      if (wo === 90) { tx = (vw + STAGE_H * s) / 2; ty = (vh - STAGE_W * s) / 2; }
+      else { tx = (vw - STAGE_H * s) / 2; ty = (vh + STAGE_W * s) / 2; }
+      stage.style.left = '0px';
+      stage.style.top = '0px';
+      stage.style.transform = `translate(${tx}px, ${ty}px) rotate(${wo}deg) scale(${s})`;
+    } else {
+      const s = Math.min(vw / STAGE_W, vh / STAGE_H);
+      stage.style.left = Math.floor((vw - STAGE_W * s) / 2) + 'px';
+      stage.style.top = Math.floor((vh - STAGE_H * s) / 2) + 'px';
+      stage.style.transform = `scale(${s})`;
+    }
+  }
+  const isPortrait = (mode === 'portrait');
   presentState.orientationPaused = isPortrait;
   vnEngine.setFreezeReason('orientation', isPortrait);
   prologueEngine.syncFreeze();
